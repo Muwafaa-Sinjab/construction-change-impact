@@ -1,31 +1,31 @@
 """
-محرك التكلفة (Cost engine) - SCRUM-10 / US-03
+Cost engine - SCRUM-10 / US-03
 
-يحسب:
-  1) تكلفة كل نشاط = مجموع (الوحدات × المدة × السعر اليومي) + تكلفة المواد
-  2) BAC = مجموع تكلفة كل الأنشطة
-  3) تكلفة التأخير = عدد أيام التأخير × المصاريف اليومية
+Calculates:
+  1) Activity cost = sum(units x duration x daily rate) + material cost
+  2) BAC (Budget At Completion) = sum of all activity costs
+  3) Delay cost = number of delay days x daily overhead
 
-مهم: هذا الملف لا يغيّر الـ snapshot أبداً، فقط يقرأ منه.
+Important: this file never modifies the snapshot, it only reads from it.
 """
 
 
 def compute_costs(snapshot):
-    """يرجع تكلفة كل نشاط + الـ BAC الكلي."""
+    """Return the cost of every activity and the total BAC."""
 
-    # نسوي قاموس سريع: رقم المورد -> سعره اليومي
-    # مثال: {"R1": 1200, "R2": 1800, ...}
+    # Build a quick lookup: resource id -> daily rate
+    # Example: {"R1": 1200, "R2": 1800, ...}
     daily_rates = {}
     for resource in snapshot["resources"]:
         daily_rates[resource["id"]] = resource["daily_rate"]
 
-    activities_result = {}  # هنا نحط نتيجة كل نشاط
-    bac = 0.0               # المجموع الكلي للمشروع
+    activities_result = {}  # the result for each activity goes here
+    bac = 0.0               # running total for the whole project
 
     for activity in snapshot["activities"]:
         duration = activity["duration"]
 
-        # تكلفة العمال والمعدات لهذا النشاط
+        # Labour and equipment cost of this activity
         labour_equipment = 0.0
         for assignment in activity["assignments"]:
             resource_id = assignment["resource_id"]
@@ -33,7 +33,7 @@ def compute_costs(snapshot):
                 raise ValueError(
                     f"Activity {activity['id']} uses unknown resource {resource_id}"
                 )
-            # الوحدات × المدة × السعر اليومي
+            # units x duration x daily rate
             labour_equipment += assignment["units"] * duration * daily_rates[resource_id]
 
         material = float(activity["material_cost"])
@@ -50,6 +50,6 @@ def compute_costs(snapshot):
 
 
 def delay_cost(finish_before, finish_after, daily_overhead):
-    """تكلفة التأخير. إذا ما فيه تأخير (أو فيه تبكير) تكون صفر."""
+    """Cost of the delay. If there is no delay (or the project finishes earlier), it is 0."""
     delay_days = max(0, finish_after - finish_before)
     return float(delay_days * daily_overhead)
