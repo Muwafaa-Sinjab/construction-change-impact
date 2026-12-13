@@ -1,0 +1,50 @@
+{
+  "settings": {"project_name": "Sample 3-storey residential building", "discount_rate": 0.1, "daily_overhead": 4000, "warning_thresholds": {"green_max_cost_increase": 0.02, "yellow_max_cost_increase": 0.05, "yellow_max_delay_days": 10}},
+  "wbs": [{"id": "W0", "name": "Residential building (3 storeys)", "parent_id": null},
+          {"id": "W1", "name": "Site works", "parent_id": "W0"},
+          {"id": "W2", "name": "Structure", "parent_id": "W0"},
+          {"id": "W3", "name": "Masonry", "parent_id": "W0"},
+          {"id": "W4", "name": "MEP installations", "parent_id": "W0"},
+          {"id": "W5", "name": "Finishing", "parent_id": "W0"},
+          {"id": "W6", "name": "Handover", "parent_id": "W0"}],
+  "activities": [
+    {"id": "A1", "name": "Site preparation", "wbs_id": "W1", "duration": 10, "predecessors": [], "material_cost": 56000, "assignments": [{"resource_id": "R1", "units": 6}, {"resource_id": "R4", "units": 1}]},
+    {"id": "A2", "name": "Excavation", "wbs_id": "W1", "duration": 12, "predecessors": ["A1"], "material_cost": 111000, "assignments": [{"resource_id": "R1", "units": 4}, {"resource_id": "R4", "units": 1}]},
+    {"id": "A3", "name": "Foundations", "wbs_id": "W2", "duration": 20, "predecessors": ["A2"], "material_cost": 779000, "assignments": [{"resource_id": "R1", "units": 12}, {"resource_id": "R5", "units": 1}]},
+    {"id": "A4", "name": "Ground floor structure", "wbs_id": "W2", "duration": 25, "predecessors": ["A3"], "material_cost": 778000, "assignments": [{"resource_id": "R1", "units": 14}, {"resource_id": "R5", "units": 1}]},
+    {"id": "A5", "name": "First floor structure", "wbs_id": "W2", "duration": 25, "predecessors": ["A4"], "material_cost": 722000, "assignments": [{"resource_id": "R1", "units": 14}, {"resource_id": "R5", "units": 1}]},
+    {"id": "A6", "name": "Second floor structure", "wbs_id": "W2", "duration": 25, "predecessors": ["A5"], "material_cost": 722000, "assignments": [{"resource_id": "R1", "units": 14}, {"resource_id": "R5", "units": 1}]},
+    {"id": "A7", "name": "Roof and waterproofing", "wbs_id": "W2", "duration": 15, "predecessors": ["A6"], "material_cost": 333000, "assignments": [{"resource_id": "R1", "units": 8}]},
+    {"id": "A8", "name": "Masonry walls", "wbs_id": "W3", "duration": 30, "predecessors": ["A6"], "material_cost": 500000, "assignments": [{"resource_id": "R1", "units": 10}]},
+    {"id": "A9", "name": "Plumbing installation", "wbs_id": "W4", "duration": 20, "predecessors": ["A8"], "material_cost": 333000, "assignments": [{"resource_id": "R3", "units": 3}]},
+    {"id": "A10", "name": "Electrical installation", "wbs_id": "W4", "duration": 20, "predecessors": ["A8"], "material_cost": 333000, "assignments": [{"resource_id": "R3", "units": 3}]},
+    {"id": "A11", "name": "Plastering", "wbs_id": "W5", "duration": 25, "predecessors": ["A9", "A10"], "material_cost": 278000, "assignments": [{"resource_id": "R1", "units": 10}]},
+    {"id": "A12", "name": "Apartment flooring", "wbs_id": "W5", "duration": 20, "predecessors": ["A11"], "material_cost": 389000, "assignments": [{"resource_id": "R2", "units": 4}]},
+    {"id": "A13", "name": "Lobby flooring", "wbs_id": "W5", "duration": 6, "predecessors": ["A12"], "material_cost": 111000, "assignments": [{"resource_id": "R2", "units": 3}]},
+    {"id": "A14", "name": "Painting", "wbs_id": "W5", "duration": 15, "predecessors": ["A11"], "material_cost": 167000, "assignments": [{"resource_id": "R2", "units": 4}]},
+    {"id": "A15", "name": "Final inspection and handover", "wbs_id": "W6", "duration": 5, "predecessors": ["A7", "A13", "A14"], "material_cost": 56000, "assignments": [{"resource_id": "R1", "units": 2}]}
+  ],
+  "resources": [
+    {"id": "R1", "name": "Construction workers", "type": "Labour", "available_per_day": 20, "daily_rate": 1200},
+    {"id": "R2", "name": "Finishing workers", "type": "Labour", "available_per_day": 8, "daily_rate": 1800},
+    {"id": "R3", "name": "Electricians and plumbers", "type": "Labour", "available_per_day": 6, "daily_rate": 1800},
+    {"id": "R4", "name": "Excavator", "type": "Equipment", "available_per_day": 1, "daily_rate": 9000},
+    {"id": "R5", "name": "Tower crane", "type": "Equipment", "available_per_day": 1, "daily_rate": 12000}
+  ],
+  "quality_checks": [
+    {"id": "Q1", "name": "Soil compaction test", "activity_ids": ["A2"]},
+    {"id": "Q2", "name": "Concrete strength test", "activity_ids": ["A3", "A4", "A5", "A6"]},
+    {"id": "Q3", "name": "Roof waterproofing test", "activity_ids": ["A7"]},
+    {"id": "Q4", "name": "Plumbing pressure test", "activity_ids": ["A9"]},
+    {"id": "Q5", "name": "Electrical safety test", "activity_ids": ["A10"]},
+    {"id": "Q6", "name": "Floor levelness check", "activity_ids": ["A12", "A13"]},
+    {"id": "Q7", "name": "Final handover inspection", "activity_ids": ["A15"]}
+  ],
+  "cash_flow": [
+    {"year": 1, "income": 3000000, "recurring_cost": 200000},
+    {"year": 2, "income": 3000000, "recurring_cost": 200000},
+    {"year": 3, "income": 3000000, "recurring_cost": 200000},
+    {"year": 4, "income": 3000000, "recurring_cost": 200000},
+    {"year": 5, "income": 3000000, "recurring_cost": 200000}
+  ]
+}
