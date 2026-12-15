@@ -114,3 +114,12 @@ def test_red_collects_all_triggered_reasons():
     assert result["level"] == "RED"
     assert result["needs_client_approval"] is True
     assert len(result["reasons"]) == 5
+
+
+def test_marble_example_is_yellow():
+    result = evaluate_warning(
+        make_metrics(delay_days=3, cost_increase_ratio=0.0113),
+        THRESHOLDS,
+    )
+    assert result["level"] == "YELLOW"
+    assert result["needs_client_approval"] is False
