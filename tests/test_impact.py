@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from core import impact, store, workflow
+from core import store, workflow
+from core.engines import impact
 from core.models import load_sample
 
 

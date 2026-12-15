@@ -18,7 +18,7 @@ def build_client_summary(title: str, impact: dict) -> str:
 
     Args:
         title: Title of the change request (e.g. "Marble instead of ceramic in the lobby").
-        impact: ImpactResult dictionary produced by core.impact.analyse().
+        impact: ImpactResult dictionary produced by core.engines.impact.analyse().
 
     Returns:
         Formatted English summary string using only values from `impact`.

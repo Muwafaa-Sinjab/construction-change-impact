@@ -6,30 +6,16 @@ tests/test_workflow.py - tests for core/workflow.py (SCRUM-13, SCRUM-16, SCRUM-1
 - impact.apply_operations and impact.analyse are replaced by small STUBS
   (monkeypatch). This tests the workflow rules only, and works even before
   Mohamed's impact engine is merged.
-- TEMPORARY: while core/impact.py does not exist yet, an empty placeholder
-  module is registered in memory (never written to disk), so
-  "from core import impact" in workflow.py does not crash.
-  When Mohamed merges the real impact.py, this block simply does nothing.
 
 Run from the project root:   python -m pytest tests/test_workflow.py -v
 """
 
 import copy
-import importlib.util
-import sys
-import types
 
 import pytest
 
-# --- TEMPORARY placeholder for core/impact.py (delete once it is merged) ---
-if importlib.util.find_spec("core.impact") is None:
-    import core
-
-    placeholder = types.ModuleType("core.impact")   # in memory only, no file
-    sys.modules["core.impact"] = placeholder
-    core.impact = placeholder
-
-from core import impact, store, workflow  # noqa: E402  (must come after the block above)
+from core import store, workflow
+from core.engines import impact
 
 MARBLE_OPS = [
     {"op": "CHANGE_MATERIAL_COST", "activity_id": "A13", "delta_amount": 85000},

@@ -20,7 +20,8 @@ all numbers come from impact.analyse(); all saving goes through store.
 
 from datetime import datetime
 
-from core import impact, store
+from core import store
+from core.engines import impact
 
 
 # ---------------------------------------------------------------------------
