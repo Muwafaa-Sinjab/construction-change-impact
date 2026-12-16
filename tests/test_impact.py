@@ -27,23 +27,35 @@ def add(activity_id, predecessors, successors=None):
 
 MARBLE = [material("A13", 85000), duration("A13", 3)]
 
-# operations, finish, BAC, delay cost, NPV, payback, warning level
+# operations, finish, BAC, delay cost, NPV, ROI, B/C, payback,
+# new over-allocation, quality flags, warning level
 CASES = [
-    ([duration("A8", 5)], 228, 10060000, 20000, 534202.95, 4.69, "YELLOW"),
-    ([duration("A14", 5)], 223, 10036000, 0, 578202.95, 4.67, "GREEN"),
-    ([resource("A14", "R2", 2)], 223, 10054000, 0, 560202.95, 4.68, "YELLOW"),
-    (MARBLE, 226, 10101200, 12000, 501002.95, 4.71, "YELLOW"),
+    ([duration("A8", 5)], 228, 10060000, 20000, 534202.95, 0.0493, 1.0493, 4.69,
+     False, [], "YELLOW"),
+    ([duration("A14", 5)], 223, 10036000, 0, 578202.95, 0.0536, 1.0536, 4.67,
+     False, [], "GREEN"),
+    ([resource("A14", "R2", 2)], 223, 10054000, 0, 560202.95, 0.0518, 1.0518, 4.68,
+     True, [], "YELLOW"),
+    (MARBLE, 226, 10101200, 12000, 501002.95, 0.0461, 1.0461, 4.71,
+     False, ["Q6"], "YELLOW"),
 ]
 
 
-@pytest.mark.parametrize("ops,finish,bac,late,npv,payback,level", CASES)
-def test_expected_results(ops, finish, bac, late, npv, payback, level):
+@pytest.mark.parametrize(
+    "ops,finish,bac,late,npv,roi,bc,payback,overallocated,flags,level", CASES)
+def test_expected_results(ops, finish, bac, late, npv, roi, bc, payback,
+                          overallocated, flags, level):
     result = impact.analyse(load_sample(), ops)
+    finance = result["finance_after"]
     assert result["finish_after"] == finish
     assert result["bac_after"] == bac
     assert result["delay_cost"] == late
-    assert round(result["finance_after"]["npv"], 2) == npv
-    assert round(result["finance_after"]["payback"], 2) == payback
+    assert round(finance["npv"], 2) == npv
+    assert finance["roi"] == pytest.approx(roi, abs=0.0001)
+    assert finance["bc_ratio"] == pytest.approx(bc, abs=0.0001)
+    assert round(finance["payback"], 2) == payback
+    assert result["new_overallocation"] is overallocated
+    assert [check["id"] for check in result["quality_flags"]] == flags
     assert result["warning"]["level"] == level
 
 
@@ -55,6 +67,11 @@ def test_baseline_values_and_snapshot_not_modified():
     assert result["finish_before"] == 223
     assert result["bac_before"] == 10000000
     assert round(result["finance_before"]["npv"], 2) == 614202.95
+    assert result["finance_before"]["roi"] == pytest.approx(0.0571, abs=0.0001)
+    assert result["finance_before"]["bc_ratio"] == pytest.approx(1.0571, abs=0.0001)
+    assert round(result["finance_before"]["payback"], 2) == 4.65
+    assert result["critical_path_before"] == [
+        "A1", "A2", "A3", "A4", "A5", "A6", "A8", "A9", "A10", "A11", "A12", "A13", "A15"]
     assert result["overallocations_before"] == []
     assert "Q6" in [check["id"] for check in result["quality_flags"]]
 
