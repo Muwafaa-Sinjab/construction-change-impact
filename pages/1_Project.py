@@ -1,7 +1,8 @@
 """
 Read-only Project Baseline Overview Page (SCRUM-1).
-Displays baseline schedule, costs, resource loading, and financial metrics
-strictly from the latest stored baseline snapshot without any editing widgets.
+Displays baseline WBS, schedule, costs, resource loading, quality checks,
+and financial feasibility strictly from the latest stored baseline snapshot
+without any editing widgets.
 """
 
 import pandas as pd
@@ -55,6 +56,119 @@ def _extract_resource_peaks(loading: dict, snapshot: dict) -> dict[str, int | fl
     return peaks
 
 
+def _build_wbs_df(wbs_data) -> pd.DataFrame:
+    """Build a DataFrame for WBS items (W0-W6) from snapshot['wbs']."""
+    rows = []
+    if isinstance(wbs_data, dict):
+        for wid, val in wbs_data.items():
+            if isinstance(val, dict):
+                rows.append(
+                    {
+                        "WBS ID": val.get("id", wid),
+                        "Name": val.get("name", val.get("title", "")),
+                    }
+                )
+            else:
+                rows.append({"WBS ID": wid, "Name": str(val)})
+    elif isinstance(wbs_data, list):
+        for item in wbs_data:
+            if isinstance(item, dict):
+                rows.append(
+                    {
+                        "WBS ID": item.get("id", item.get("wbs_id", "")),
+                        "Name": item.get("name", item.get("title", "")),
+                    }
+                )
+            else:
+                rows.append({"WBS ID": str(item), "Name": ""})
+    return pd.DataFrame(rows)
+
+
+def _build_quality_checks_df(qc_data) -> pd.DataFrame:
+    """Build a DataFrame for snapshot['quality_checks'] (ID, Name, Activities)."""
+    rows = []
+    items = []
+    if isinstance(qc_data, dict):
+        for qid, val in qc_data.items():
+            if isinstance(val, dict):
+                entry = {"id": qid, **val}
+            else:
+                entry = {"id": qid, "name": str(val), "activities": []}
+            items.append(entry)
+    elif isinstance(qc_data, list):
+        items = [x for x in qc_data if isinstance(x, dict)]
+
+    for item in items:
+        acts = item.get("activities", item.get("activity_ids", []))
+        if isinstance(acts, (list, tuple, set)):
+            acts_str = ", ".join(str(a) for a in acts) or "—"
+        else:
+            acts_str = str(acts) if acts else "—"
+        rows.append(
+            {
+                "ID": item.get("id", ""),
+                "Name": item.get("name", ""),
+                "Activities": acts_str,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def _build_cash_flow_df(cash_flow, discount_rate: float) -> pd.DataFrame:
+    """Build Year 0-5 cash-flow / feasibility DataFrame from snapshot['cash_flow']."""
+    if isinstance(cash_flow, list) and cash_flow:
+        if isinstance(cash_flow[0], dict):
+            rows = []
+            for idx, entry in enumerate(cash_flow):
+                row = {"Year": entry.get("year", idx)}
+                for k, v in entry.items():
+                    if k != "year":
+                        row[k.replace("_", " ").title()] = v
+                rows.append(row)
+            return pd.DataFrame(rows)
+
+        rows = []
+        cum_pv = 0.0
+        for year, cf in enumerate(cash_flow):
+            cf_val = float(cf)
+            pv = cf_val / ((1.0 + discount_rate) ** year)
+            cum_pv += pv
+            rows.append(
+                {
+                    "Year": f"Year {year}",
+                    "Cash Flow (TRY)": round(cf_val, 2),
+                    "Discounted CF (TRY)": round(pv, 2),
+                    "Cumulative PV (TRY)": round(cum_pv, 2),
+                }
+            )
+        return pd.DataFrame(rows)
+
+    if isinstance(cash_flow, dict) and cash_flow:
+        rows = []
+        cum_pv = 0.0
+        for idx, (yr, val) in enumerate(cash_flow.items()):
+            if isinstance(val, dict):
+                row = {"Year": yr}
+                for k, v in val.items():
+                    row[k.replace("_", " ").title()] = v
+                rows.append(row)
+            else:
+                cf_val = float(val)
+                pv = cf_val / ((1.0 + discount_rate) ** idx)
+                cum_pv += pv
+                rows.append(
+                    {
+                        "Year": str(yr),
+                        "Cash Flow (TRY)": round(cf_val, 2),
+                        "Discounted CF (TRY)": round(pv, 2),
+                        "Cumulative PV (TRY)": round(cum_pv, 2),
+                    }
+                )
+        return pd.DataFrame(rows)
+
+    return pd.DataFrame()
+
+
 if not baseline or "snapshot" not in baseline:
     st.error("No baseline found in the database.")
     st.stop()
@@ -73,10 +187,11 @@ finance = compute_finance(
     settings["discount_rate"],
 )
 
-# --- Header ---
+# --- Header & Read-Only Note ---
 project_name = settings.get("project_name", "Construction Project")
 st.title(f"Project Baseline — {project_name}")
 st.caption(f"Baseline Version: v{version} | Read-Only View")
+st.info("Changes are made only through change requests.")
 
 # --- Top Key Metrics ---
 finish_day = schedule.get("finish_day", schedule.get("finish", 0))
@@ -88,19 +203,36 @@ m4.metric("Discount Rate", f"{settings['discount_rate'] * 100:.1f}%")
 
 st.divider()
 
-# --- Financial Feasibility Metrics ---
+# --- Financial Feasibility Metrics & Year 0-5 Cash-Flow Table ---
 st.subheader("Financial Feasibility")
-f1, f2, f3, f4 = st.columns(4)
-f1.metric("Net Present Value (NPV)", f"{finance['npv']:,.2f} TRY")
-f2.metric("Return on Investment (ROI)", f"{finance['roi'] * 100:.2f}%")
-f3.metric("Benefit-Cost Ratio (B/C)", f"{finance['bc_ratio']:.4f}")
-payback_val = f"{finance['payback']:.2f} yrs" if finance.get("payback") is not None else "N/A"
-f4.metric("Payback Period", payback_val)
+col_metrics, col_cf = st.columns([1, 1.3])
 
-if finance.get("feasible", finance["npv"] >= 0):
-    st.success("Baseline financial status: Feasible (NPV >= 0).")
-else:
-    st.warning("Baseline financial status: Not feasible (NPV < 0).")
+with col_metrics:
+    f1, f2 = st.columns(2)
+    f1.metric("Net Present Value (NPV)", f"{finance['npv']:,.2f} TRY")
+    f2.metric("Return on Investment (ROI)", f"{finance['roi'] * 100:.2f}%")
+
+    f3, f4 = st.columns(2)
+    f3.metric("Benefit-Cost Ratio (B/C)", f"{finance['bc_ratio']:.4f}")
+    payback_val = f"{finance['payback']:.2f} yrs" if finance.get("payback") is not None else "N/A"
+    f4.metric("Payback Period", payback_val)
+
+    if finance.get("feasible", finance["npv"] >= 0):
+        st.success("Baseline financial status: Feasible (NPV >= 0).")
+    else:
+        st.warning("Baseline financial status: Not feasible (NPV < 0).")
+
+with col_cf:
+    st.markdown("**Year 0–5 Cash-Flow & Feasibility Schedule**")
+    cf_df = _build_cash_flow_df(snapshot.get("cash_flow", []), settings["discount_rate"])
+    st.dataframe(cf_df, width="stretch", hide_index=True)
+
+st.divider()
+
+# --- Work Breakdown Structure (WBS W0-W6) ---
+st.subheader("Work Breakdown Structure (WBS)")
+wbs_df = _build_wbs_df(snapshot.get("wbs", []))
+st.dataframe(wbs_df, width="stretch", hide_index=True)
 
 st.divider()
 
@@ -122,7 +254,7 @@ st.plotly_chart(resource_loading_figure(loading, snapshot), width="stretch")
 
 st.divider()
 
-# --- Schedule & Critical Path ---
+# --- Schedule & Activities (with WBS column) ---
 st.subheader("Baseline Schedule & Activities")
 critical_path_str = " → ".join(schedule.get("critical_path", []))
 st.info(f"**Critical Path:** {critical_path_str}")
@@ -138,6 +270,7 @@ for act in snapshot.get("activities", []):
     is_crit = s_info.get("critical", s_info.get("is_critical", False))
     row = {
         "ID": aid,
+        "WBS": act.get("wbs_id", ""),
         "Activity": act.get("name", ""),
         "Duration (days)": act.get("duration", 0),
         "Predecessors": preds,
@@ -156,3 +289,10 @@ for act in snapshot.get("activities", []):
     rows.append(row)
 
 st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+
+st.divider()
+
+# --- Quality Checks ---
+st.subheader("Quality Checks")
+qc_df = _build_quality_checks_df(snapshot.get("quality_checks", []))
+st.dataframe(qc_df, width="stretch", hide_index=True)
