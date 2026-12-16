@@ -114,61 +114,6 @@ def _build_quality_checks_df(qc_data) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _build_cash_flow_df(cash_flow, discount_rate: float) -> pd.DataFrame:
-    """Build Year 0-5 cash-flow / feasibility DataFrame from snapshot['cash_flow']."""
-    if isinstance(cash_flow, list) and cash_flow:
-        if isinstance(cash_flow[0], dict):
-            rows = []
-            for idx, entry in enumerate(cash_flow):
-                row = {"Year": entry.get("year", idx)}
-                for k, v in entry.items():
-                    if k != "year":
-                        row[k.replace("_", " ").title()] = v
-                rows.append(row)
-            return pd.DataFrame(rows)
-
-        rows = []
-        cum_pv = 0.0
-        for year, cf in enumerate(cash_flow):
-            cf_val = float(cf)
-            pv = cf_val / ((1.0 + discount_rate) ** year)
-            cum_pv += pv
-            rows.append(
-                {
-                    "Year": f"Year {year}",
-                    "Cash Flow (TRY)": round(cf_val, 2),
-                    "Discounted CF (TRY)": round(pv, 2),
-                    "Cumulative PV (TRY)": round(cum_pv, 2),
-                }
-            )
-        return pd.DataFrame(rows)
-
-    if isinstance(cash_flow, dict) and cash_flow:
-        rows = []
-        cum_pv = 0.0
-        for idx, (yr, val) in enumerate(cash_flow.items()):
-            if isinstance(val, dict):
-                row = {"Year": yr}
-                for k, v in val.items():
-                    row[k.replace("_", " ").title()] = v
-                rows.append(row)
-            else:
-                cf_val = float(val)
-                pv = cf_val / ((1.0 + discount_rate) ** idx)
-                cum_pv += pv
-                rows.append(
-                    {
-                        "Year": str(yr),
-                        "Cash Flow (TRY)": round(cf_val, 2),
-                        "Discounted CF (TRY)": round(pv, 2),
-                        "Cumulative PV (TRY)": round(cum_pv, 2),
-                    }
-                )
-        return pd.DataFrame(rows)
-
-    return pd.DataFrame()
-
-
 if not baseline or "snapshot" not in baseline:
     st.error("No baseline found in the database.")
     st.stop()
@@ -203,9 +148,9 @@ m4.metric("Discount Rate", f"{settings['discount_rate'] * 100:.1f}%")
 
 st.divider()
 
-# --- Financial Feasibility Metrics & Year 0-5 Cash-Flow Table ---
+# --- Financial Feasibility Metrics & Year 0-5 Feasibility Table ---
 st.subheader("Financial Feasibility")
-col_metrics, col_cf = st.columns([1, 1.3])
+col_metrics, col_cf = st.columns([1, 1.5])
 
 with col_metrics:
     f1, f2 = st.columns(2)
@@ -223,9 +168,8 @@ with col_metrics:
         st.warning("Baseline financial status: Not feasible (NPV < 0).")
 
 with col_cf:
-    st.markdown("**Year 0–5 Cash-Flow & Feasibility Schedule**")
-    cf_df = _build_cash_flow_df(snapshot.get("cash_flow", []), settings["discount_rate"])
-    st.dataframe(cf_df, width="stretch", hide_index=True)
+    st.markdown("**Year 0–5 Feasibility Schedule**")
+    st.dataframe(pd.DataFrame(finance["table"]), width="stretch", hide_index=True)
 
 st.divider()
 
