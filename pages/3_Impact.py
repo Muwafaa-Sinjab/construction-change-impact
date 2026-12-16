@@ -11,6 +11,9 @@ import pandas as pd
 from core import store, workflow, summary
 
 
+NOT_RECOVERED = "Not recovered within 5 years"
+
+
 # 1. Initialize database
 store.init_db()
 
@@ -23,26 +26,45 @@ st.write(
     "before approving or rejecting it."
 )
 
+# Show the message saved before st.rerun()
+if "flash" in st.session_state:
+    st.success(st.session_state.pop("flash"))
+
 st.divider()
 
 
 # 3. Select Change Request
+requests = store.list_change_requests()
+
+if not requests:
+    st.info("No change requests are available yet.")
+    st.stop()
+
+request_ids = [request["id"] for request in requests]
+
+# pre-select the request saved in the session, if it still exists
 current_cr_id = st.session_state.get("current_cr_id")
 
-if not current_cr_id:
+if current_cr_id not in request_ids:
+    if current_cr_id:
+        st.warning(f"Change request {current_cr_id} was not found.")
+    current_cr_id = request_ids[0]
+    st.session_state["current_cr_id"] = current_cr_id
 
-    requests = store.list_change_requests()
 
-    if not requests:
-        st.info("No change requests are available yet.")
-        st.stop()
+def select_request():
+    # remember the user's new choice
+    st.session_state["current_cr_id"] = st.session_state["cr_selector"]
 
-    request_ids = [request["id"] for request in requests]
 
-    current_cr_id = st.selectbox(
-        "Select a Change Request",
-        request_ids
-    )
+st.session_state["cr_selector"] = current_cr_id
+
+st.selectbox(
+    "Select a Change Request",
+    request_ids,
+    key="cr_selector",
+    on_change=select_request
+)
 
 cr = store.get_change_request(current_cr_id)
 
@@ -84,7 +106,7 @@ if cr["status"] == "NEEDS_REANALYSIS":
 
         try:
             workflow.analyse_request(current_cr_id)
-            st.success("Analysis completed.")
+            st.session_state["flash"] = "Analysis completed."
             st.rerun()
 
         except ValueError as error:
@@ -129,6 +151,14 @@ def format_metric(value, key):
     return format_money(value)
 
 
+def format_before_after(value, key):
+    # a missing payback means the money is never recovered
+    if key == "payback" and value is None:
+        return NOT_RECOVERED
+
+    return format_metric(value, key)
+
+
 # 8. Impact Metrics
 st.header("Impact Metrics")
 
@@ -140,15 +170,15 @@ for metric in impact["metrics"]:
 
     metrics_rows.append({
         "Metric": metric["label"],
-        "Before": format_metric(metric["before"], key),
-        "After": format_metric(metric["after"], key),
+        "Before": format_before_after(metric["before"], key),
+        "After": format_before_after(metric["after"], key),
         "Difference": format_metric(metric["difference"], key),
         "Calculation Rule": metric["rule"]
     })
 
 st.dataframe(
     pd.DataFrame(metrics_rows),
-    use_container_width=True,
+    width="stretch",
     hide_index=True
 )
 
@@ -180,7 +210,7 @@ def display_finance(finance, heading):
         "Payback",
         f"{payback:.2f} years"
         if payback is not None
-        else "Not recovered within 5 years"
+        else NOT_RECOVERED
     )
 
     rows = []
@@ -199,9 +229,10 @@ def display_finance(finance, heading):
             "Cumulative": format_money(row["cumulative"])
         })
 
+
     st.dataframe(
         pd.DataFrame(rows),
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -254,7 +285,7 @@ with col1:
     if impact["overallocations_before"]:
         st.dataframe(
             pd.DataFrame(impact["overallocations_before"]),
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
     else:
@@ -266,7 +297,7 @@ with col2:
     if impact["overallocations_after"]:
         st.dataframe(
             pd.DataFrame(impact["overallocations_after"]),
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
     else:
@@ -344,8 +375,15 @@ st.header("Change Request Decision")
 
 if cr["status"] == "ANALYSED":
 
-    decided_by = st.text_input("Decided by (required)")
-    decision_note = st.text_area("Decision note (required)")
+    # one key per request, so typed text never moves to another request
+    decided_by = st.text_input(
+        "Decided by (required)",
+        key=f"decided_by_{current_cr_id}"
+    )
+    decision_note = st.text_area(
+        "Decision note (required)",
+        key=f"note_{current_cr_id}"
+    )
 
     col1, col2 = st.columns(2)
 
@@ -360,7 +398,7 @@ if cr["status"] == "ANALYSED":
                     decision_note
                 )
 
-                st.success(
+                st.session_state["flash"] = (
                     f"Change approved. "
                     f"New baseline version: v{new_version}"
                 )
@@ -381,7 +419,7 @@ if cr["status"] == "ANALYSED":
                     decision_note
                 )
 
-                st.success("Change request rejected.")
+                st.session_state["flash"] = "Change request rejected."
                 st.rerun()
 
             except ValueError as error:
