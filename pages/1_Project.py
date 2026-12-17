@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from core import store
-from core.charts import resource_loading_figure
+from core.charts import gantt_figure, resource_loading_figure
 from core.engines.cost import compute_costs
 from core.engines.finance import compute_finance
 from core.engines.resources import compute_loading
@@ -233,7 +233,8 @@ for act in snapshot.get("activities", []):
     rows.append(row)
 
 st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
-
+st.plotly_chart(gantt_figure(snapshot, schedule), width="stretch")
+st.caption("Red = critical path")
 st.divider()
 
 # --- Quality Checks ---
