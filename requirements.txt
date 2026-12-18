@@ -3,3 +3,4 @@ pandas
 plotly
 pytest
 python-dotenv
+google-genai

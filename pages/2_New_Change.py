@@ -2,22 +2,27 @@
 pages/2_New_Change.py - New Change page (owner: Abdallah Hijazi, Developer 5)
 
 Jira: SCRUM-13 (US-06 Create a change request with operations)
+      SCRUM-20 (US-13 optional AI suggestion)
 
 Flow of the page:
   1. The manager types a title + description and clicks "Create request"
      -> workflow.create_request()  (status DRAFT)
+  1b. (optional) "Suggest affected activities (AI)": the AI only SUGGESTS which
+     activities and operation types are affected. "Use" only pre-selects the
+     type and the activity in the form below. The manager types every number.
   2. The manager adds operations (4 types) one by one.
      They are kept in st.session_state["ops"] until "Analyse" is clicked.
   3. "Analyse" -> workflow.set_operations() + workflow.analyse_request()
      -> st.session_state["current_cr_id"] is set and we open the Impact page.
 
 This page calculates nothing. All numbers come from core/impact.py.
-(No AI button in Sprint 1, so ai_suggestion is always None.)
+The AI suggestion (if any) is saved on the request as ai_suggestion for documentation.
+Without an API key / internet / google-genai package the page works as before.
 """
 
 import streamlit as st
 
-from core import store, workflow
+from core import ai, store, workflow
 from core.models import OP_TYPES
 
 store.init_db()   # safe to call many times
@@ -75,6 +80,7 @@ if cr_id is None:
             new_cr = workflow.create_request(title.strip(), description.strip())
             st.session_state["draft_cr_id"] = new_cr["id"]
             st.session_state["ops"] = []
+            st.session_state.pop("ai_suggestion", None)   # no old suggestion for a new request
             st.rerun()
     st.stop()   # nothing else is shown until the request exists
 
@@ -85,6 +91,7 @@ if cr["description"]:
 if st.button("Start a different request"):
     st.session_state.pop("draft_cr_id")
     st.session_state["ops"] = []
+    st.session_state.pop("ai_suggestion", None)
     st.rerun()
 
 # Names for the selectboxes: baseline activities + activities added in this request
@@ -99,6 +106,62 @@ wbs_names = {w["id"]: w["name"] for w in snapshot["wbs"]}
 
 def show_activity(activity_id):
     return f"{activity_id} - {activity_names[activity_id]}"
+
+
+# ---------------------------------------------------------------------------
+# AI suggestion (optional) - between step 1 and step 2
+# ---------------------------------------------------------------------------
+
+# The first part of the form key for each operation type (see step 2 below)
+ACTIVITY_KEY_PREFIX = {"CHANGE_DURATION": "dur",
+                       "CHANGE_MATERIAL_COST": "mat",
+                       "CHANGE_RESOURCE": "res"}
+
+
+def use_suggestion(op_type_name, activity_id):
+    """
+    on_click callback of the "Use" button. It only PRE-SELECTS the operation
+    type and the activity in the form of step 2. It sets no number: the number
+    fields stay 0 and the manager types them himself.
+    """
+    st.session_state["op_type"] = op_type_name
+    if activity_id is not None:   # ADD_ACTIVITY has no activity id: only the type is set
+        form_n = st.session_state["form_n"]
+        prefix = ACTIVITY_KEY_PREFIX[op_type_name]
+        st.session_state[f"{prefix}_activity_{form_n}"] = activity_id
+
+
+def describe_suggestion(suggested):
+    """One readable line for a suggested operation, e.g. 'Material cost of A13 – Lobby flooring'."""
+    kind = suggested["op"]
+    if kind == "ADD_ACTIVITY":
+        return "Add a new activity"
+    label = {"CHANGE_DURATION": "Duration",
+             "CHANGE_MATERIAL_COST": "Material cost",
+             "CHANGE_RESOURCE": "Resources"}[kind]
+    activity_id = suggested["activity_id"]
+    return f"{label} of {activity_id} – {activity_names[activity_id]}"
+
+
+st.subheader("AI suggestion (optional)")
+if st.button("Suggest affected activities (AI)"):
+    with st.spinner("Asking the AI..."):
+        st.session_state["ai_suggestion"] = ai.suggest_affected(
+            cr["description"] or cr["title"], snapshot["activities"])
+
+suggestion = st.session_state.get("ai_suggestion")
+if suggestion is not None:
+    if not suggestion["available"]:
+        st.info(suggestion["message"])   # manual entry below works as before
+    else:
+        st.markdown("**AI suggestion – review before use**")
+        if suggestion["notes"]:
+            st.write(suggestion["notes"])
+        for i, suggested in enumerate(suggestion["suggested_ops"]):
+            left, right = st.columns([5, 1])
+            left.write(describe_suggestion(suggested))
+            right.button("Use", key=f"use_ai_{i}", on_click=use_suggestion,
+                         args=(suggested["op"], suggested["activity_id"]))
 
 
 # ---------------------------------------------------------------------------
@@ -219,7 +282,9 @@ for i, op in enumerate(ops):
 st.subheader("4. Analyse")
 if st.button("Analyse", type="primary"):
     try:
-        workflow.set_operations(cr_id, ops)   # validates; ai_suggestion stays None
+        # validates; the AI suggestion (or None) is stored for documentation
+        workflow.set_operations(cr_id, ops,
+                                ai_suggestion=st.session_state.get("ai_suggestion"))
         workflow.analyse_request(cr_id)       # runs the impact engine
     except ValueError as error:
         st.error(str(error))                  # e.g. "Duration of A13 would become 0"
@@ -227,4 +292,5 @@ if st.button("Analyse", type="primary"):
         st.session_state["current_cr_id"] = cr_id   # the Impact page reads this key
         st.session_state.pop("draft_cr_id")         # next visit starts a fresh request
         st.session_state["ops"] = []
+        st.session_state.pop("ai_suggestion", None)
         st.switch_page("pages/3_Impact.py")
