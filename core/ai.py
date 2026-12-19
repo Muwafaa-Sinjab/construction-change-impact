@@ -20,7 +20,7 @@ from dotenv import load_dotenv
 from core.models import OP_TYPES
 
 # --- Settings (the only place to change them) ------------------------------
-DEFAULT_MODEL = "gemini-2.5-flash"   # used when AI_MODEL in .env is empty
+DEFAULT_MODEL = "gemini-3.5-flash-lite"   # used when AI_MODEL in .env is empty
 TIMEOUT_MS = 15000                   # give up after 15 seconds (SDK uses milliseconds)
 NOT_AVAILABLE = "AI suggestion not available – please select activities manually"
 
